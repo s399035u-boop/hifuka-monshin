@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="皮膚科問診">
+<title>皮膚科問診</title>
+<style>
+/* VOICE: clinical, calm, quick to tap during a consult
+   IDEA: a paper intake sheet that fills itself into chart text
+   PICTURE: the form itself, with the live chart text beside it
+   COLOUR and TYPE: white sheet, deep ink-blue selections, one coral accent for copy; system Japanese sans
+   LAYOUT: form column + sticky output pane on iPad landscape; stacked on portrait */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#12151b);--ink:light-dark(#18202c,#e7ebf2);--sub:light-dark(#5b6575,#9aa4b4);--line:light-dark(#e2e5ea,#2a303b);--chip:light-dark(#f2f4f7,#1c212a);--sel:light-dark(#1f3b73,#7ea2ea);--selink:light-dark(#fff,#0d1320);--acc:#e5603f;--pane:light-dark(#f5f6f8,#181c24)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 -apple-system,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(3vw,14px)}
+.hrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:22px;margin:0;flex:1;line-height:1.2}
+nav{display:flex;gap:6px;overflow-x:auto;margin-top:8px}
+nav a{flex:none;color:var(--sub);text-decoration:none;font-size:14px;padding:6px 12px;border-radius:99px;background:var(--chip)}
+.btn{font:inherit;font-size:16px;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.btn.warn{color:var(--acc);border-color:var(--acc)}
+.btn.main{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn:focus-visible,.c:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+.wrap{display:grid;gap:28px;padding:16px max(3vw,14px) 120px;max-width:1240px;margin:auto}
+@media(min-width:1000px){.wrap{grid-template-columns:minmax(0,1fr) 400px}aside{position:sticky;top:110px;align-self:start}#jump{display:none}}
+section{border-bottom:1px solid var(--line);padding:8px 0 20px;scroll-margin-top:110px}
+h2{font-size:20px;margin:18px 0 6px}
+.q{padding:12px 0}
+.ql{font-weight:600;margin-bottom:8px}.ql small{font-weight:400;color:var(--sub);font-size:14px;margin-left:6px}
+.cs{display:flex;flex-wrap:wrap;gap:8px}
+.c{font:inherit;font-size:16px;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;touch-action:manipulation}
+.c[aria-pressed=true]{background:var(--sel);border-color:var(--sel);color:var(--selink);font-weight:600}
+.yn .c{min-width:120px}
+.tf{display:flex;gap:8px;margin-top:10px;align-items:flex-start}
+textarea,input{font:inherit;font-size:16px;width:100%;padding:11px 12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:48px;resize:vertical}
+.num{display:flex;align-items:center;gap:8px;max-width:220px}.num span{white-space:nowrap}
+.mic{flex:none;width:48px;height:48px;border-radius:12px;border:1px solid var(--line);background:var(--chip);color:var(--ink);cursor:pointer;display:grid;place-items:center}
+.mic.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.hide{display:none}
+aside{background:var(--pane);border-radius:16px;padding:16px}
+aside h2{margin:0 0 10px;font-size:18px}
+#out{min-height:420px;font-size:15px;line-height:1.6;background:var(--bg)}
+.arow{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}.arow .btn{flex:1}
+.note{color:var(--sub);font-size:13px;margin:8px 0 0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:15px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+#jump{position:fixed;right:16px;bottom:16px;z-index:6;box-shadow:0 4px 14px rgba(0,0,0,.2)}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <h1>皮膚科問診</h1>
+    <button class="btn warn" id="reset" type="button">リセット</button>
+  </div>
+  <nav id="nav"></nav>
+</header>
+<div class="wrap">
+  <main id="form"></main>
+  <aside id="outpane">
+    <h2>カルテ用テキスト</h2>
+    <textarea id="out" readonly aria-label="カルテ用テキスト"></textarea>
+    <div class="arow"><button class="btn main" id="copy" type="button">コピー</button></div>
+    <p class="note">入力は保存されません。患者さんごとに「リセット」してください。自由記述欄はキーボードのマイクでも音声入力できます。</p>
+  </aside>
+</div>
+<button class="btn main" id="jump" type="button">出力を見る</button>
+<div id="toast" role="status"></div>
+<script>
+{
+const SEC=[
+ {t:'1. 今回の症状について',q:[
+  {id:'cc',l:'相談したい症状（主訴）',ty:'multi',o:['湿疹・かぶれ','じんましん','かゆみ','ニキビ','水虫','ヘルペス','帯状疱疹','イボ','ほくろ・できもの','脱毛','やけど・傷','虫刺され'],tx:'その他・補足'},
+  {id:'site',l:'症状の部位',ty:'multi',o:['顔','頭皮','首','胸','腹','背中','腕','手・指','脚','足・爪','陰部','全身'],tx:'その他・補足（左右など）'},
+  {id:'onset',l:'いつ頃からですか？（発症時期）',ty:'single',o:['今日','2〜3日前','1週間前','2週間前','1か月前','数か月前','1年以上前'],tx:'補足'},
+  {id:'course',l:'どのように変化しましたか？',ty:'single',o:['悪化している','範囲が広がっている','変わらない','改善している','良くなったり悪くなったり'],tx:'補足'},
+  {id:'itch',l:'かゆみ',ty:'single',o:['なし','軽い','中くらい','強い','眠れないほど強い']},
+  {id:'pain',l:'痛み・違和感',ty:'multi',ex:'なし',o:['なし','ヒリヒリ','ズキズキ','チクチク','熱感','しびれ'],tx:'補足'},
+  {id:'skin',l:'皮膚の状態',hint:'複数選択可',ty:'multi',o:['赤み','ぶつぶつ','盛り上がり','水ぶくれ','かさかさ・皮むけ','じゅくじゅく','ただれ','腫れ','かさぶた','膿','色の変化'],tx:'その他・補足'},
+  {id:'rec',l:'同じ症状を繰り返していますか？',ty:'single',yn:1,o:['いいえ','はい'],det:'はい',dl:'いつ頃から・頻度など'},
+  {id:'trig',l:'きっかけに心当たりはありますか？',ty:'single',yn:1,o:['なし','あり'],det:'あり',dl:'新しい化粧品・薬・食べ物・植物・日光・虫など'}]},
+ {t:'2. これまでの治療',q:[
+  {id:'prev',l:'他院で診断・治療を受けましたか？',ty:'single',yn:1,o:['いいえ','はい']},
+  {id:'prevd',l:'（はいの場合）診断名・使用した薬',ty:'text',show:['prev','はい']}]},
+ {t:'3. 体調・既往歴',q:[
+  {id:'hx',l:'既往歴',ty:'multi',ex:'なし',o:['なし','高血圧','糖尿病','脂質異常症','心臓病','腎臓病','肝臓病','アトピー性皮膚炎','喘息','花粉症'],tx:'その他・補足'},
+  {id:'med',l:'現在飲んでいる薬',ty:'single',yn:1,o:['なし','あり'],det:'あり',dl:'薬の名前（お薬手帳の内容）'},
+  {id:'alg',l:'薬や化粧品のアレルギー・副作用歴',ty:'single',yn:1,o:['なし','あり'],det:'あり',dl:'原因と症状'},
+  {id:'bt',l:'体温',ty:'num',u:'℃'},
+  {id:'bw',l:'体重',ty:'num',u:'kg'}]},
+ {t:'4. 妊娠・授乳',q:[
+  {id:'preg',l:'妊娠中・妊娠の可能性はありますか？',ty:'single',o:['いいえ','妊娠中','可能性あり','該当なし']},
+  {id:'lact',l:'授乳中ですか？',ty:'single',o:['いいえ','はい','該当なし']}]},
+ {t:'5. その他',q:[
+  {id:'home',l:'皮膚科のかかりつけ医療機関',ty:'single',yn:1,o:['なし','あり'],det:'あり',dl:'医療機関名'},
+  {id:'why',l:'今回オンライン診療を希望する理由',ty:'multi',o:['通院の時間がとれない','医療機関が遠い','体調がつらく外出が難しい','感染が心配','以前と同じ薬を希望'],tx:'その他・補足'}]}
+];
+const S={},T={};
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+const micSvg='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const tf=(key,ph,hidden)=>`<div class="tf${hidden?' hide':''}" data-wrap="${key}"><textarea rows="1" data-t="${key}" placeholder="${esc(ph)}"></textarea>${SR?`<button class="mic" type="button" data-mic="${key}" aria-label="音声入力">${micSvg}</button>`:''}</div>`;
+function qHtml(q){
+  let h=`<div class="q" data-q="${q.id}"><div class="ql">${esc(q.l)}${q.hint?`<small>${esc(q.hint)}</small>`:''}</div>`;
+  if(q.ty==='single'||q.ty==='multi')h+=`<div class="cs${q.yn?' yn':''}">`+q.o.map(o=>`<button class="c" type="button" aria-pressed="false" data-id="${q.id}" data-v="${esc(o)}">${esc(o)}</button>`).join('')+'</div>';
+  if(q.tx)h+=tf(q.id+'_x',q.tx);
+  if(q.det)h+=tf(q.id+'_d',q.dl,true);
+  if(q.ty==='text')h+=tf(q.id+'_x','入力');
+  if(q.ty==='num')h+=`<div class="num"><input type="text" inputmode="decimal" data-t="${q.id}_x" placeholder="—"><span>${q.u}</span></div>`;
+  return h+'</div>';
+}
+$('#form').innerHTML=SEC.map((s,i)=>`<section id="s${i+1}"><h2>${esc(s.t)}</h2>${s.q.map(qHtml).join('')}</section>`).join('');
+$('#nav').innerHTML=SEC.map((s,i)=>`<a href="#s${i+1}">${esc(s.t)}</a>`).join('');
+const Q={};SEC.forEach(s=>s.q.forEach(q=>Q[q.id]=q));
+
+function val(q){
+  const x=(T[q.id+'_x']||'').trim();
+  if(q.ty==='num')return x?x+q.u:'';
+  if(q.ty==='text')return x;
+  let v=q.ty==='multi'?(S[q.id]||[]).join('、'):(S[q.id]||'');
+  if(q.det&&S[q.id]===q.det){const d=(T[q.id+'_d']||'').trim();if(d)v+=`（${d}）`;}
+  if(x)v+=v?`／${x}`:x;
+  return v;
+}
+function build(){
+  const out=SEC.map(s=>s.t+'\n'+s.q.map(q=>{
+    if(q.show&&S[q.show[0]]!==q.show[1])return `${q.l}：`;
+    return `${q.l}：${val(q)}`;
+  }).join('\n')).join('\n\n');
+  $('#out').value=out;
+}
+function sync(){
+  document.querySelectorAll('.c').forEach(b=>{
+    const q=Q[b.dataset.id],v=b.dataset.v;
+    b.setAttribute('aria-pressed',q.ty==='multi'?String((S[q.id]||[]).includes(v)):String(S[q.id]===v));
+  });
+  SEC.forEach(s=>s.q.forEach(q=>{
+    if(q.det)document.querySelector(`[data-wrap="${q.id}_d"]`).classList.toggle('hide',S[q.id]!==q.det);
+    if(q.show)document.querySelector(`[data-q="${q.id}"]`).classList.toggle('hide',S[q.show[0]]!==q.show[1]);
+  }));
+  build();
+}
+$('#form').addEventListener('click',e=>{
+  const b=e.target.closest('.c');
+  if(b){
+    const q=Q[b.dataset.id],v=b.dataset.v;
+    if(q.ty==='multi'){
+      let a=S[q.id]||[];
+      if(a.includes(v))a=a.filter(x=>x!==v);
+      else if(q.ex&&v===q.ex)a=[v];
+      else a=a.filter(x=>x!==q.ex).concat(v);
+      S[q.id]=a;
+    }else S[q.id]=S[q.id]===v?'':v;
+    sync();return;
+  }
+  const m=e.target.closest('.mic');if(m)listen(m);
+});
+$('#form').addEventListener('input',e=>{const k=e.target.dataset.t;if(k){T[k]=e.target.value;grow(e.target);build();}});
+function grow(t){if(t.tagName==='TEXTAREA'){t.style.height='auto';t.style.height=t.scrollHeight+2+'px';}}
+
+let rec=null;
+function listen(btn){
+  const key=btn.dataset.mic,ta=document.querySelector(`[data-t="${key}"]`);
+  if(rec){rec.stop();return;}
+  try{
+    rec=new SR();rec.lang='ja-JP';rec.interimResults=true;rec.continuous=true;
+    const base=ta.value?ta.value+' ':'';
+    btn.classList.add('on');
+    rec.onresult=ev=>{let s='';for(const r of ev.results)s+=r[0].transcript;ta.value=base+s;T[key]=ta.value;grow(ta);build();};
+    rec.onerror=()=>toast('音声入力が使えません。キーボードのマイクをお使いください');
+    rec.onend=()=>{btn.classList.remove('on');rec=null;};
+    rec.start();
+  }catch(err){btn.classList.remove('on');rec=null;toast('音声入力が使えません。キーボードのマイクをお使いください');}
+}
+let tt;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2400);}
+
+$('#copy').addEventListener('click',async()=>{
+  const o=$('#out');
+  try{await navigator.clipboard.writeText(o.value);toast('コピーしました');}
+  catch(err){o.removeAttribute('readonly');o.focus();o.select();o.setSelectionRange(0,o.value.length);
+    let ok=false;try{ok=document.execCommand('copy');}catch(e2){}
+    o.setAttribute('readonly','');toast(ok?'コピーしました':'全選択しました。長押しでコピーしてください');}
+});
+let armed=0,at;
+$('#reset').addEventListener('click',e=>{
+  const b=e.currentTarget;
+  if(!armed){armed=1;b.textContent='もう一度押すと消去';at=setTimeout(()=>{armed=0;b.textContent='リセット';},3000);return;}
+  clearTimeout(at);armed=0;b.textContent='リセット';
+  for(const k in S)delete S[k];for(const k in T)delete T[k];
+  document.querySelectorAll('[data-t]').forEach(t=>{t.value='';t.style.height='';});
+  sync();window.scrollTo(0,0);toast('入力を消去しました');
+});
+$('#jump').addEventListener('click',()=>$('#outpane').scrollIntoView({behavior:'smooth'}));
+sync();
+}
+</script>
+</body>
+</html>
